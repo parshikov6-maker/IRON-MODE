@@ -347,6 +347,44 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
             }
         }
         item {
+            val trainedDates = entries.map { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it.createdAt)) }.toSet()
+            val calendar = java.util.Calendar.getInstance()
+            val dateKeys = (27 downTo 0).map { offset ->
+                (calendar.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -offset) }
+            }
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionTitle("КАЛЕНДАРЬ АКТИВНОСТИ • 28 ДНЕЙ")
+                dateKeys.chunked(7).forEach { week ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        week.forEach { day ->
+                            val key = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(day.time)
+                            val active = key in trainedDates
+                            Column(Modifier.weight(1f).aspectRatio(1f).background(if (active) Lime.copy(alpha = .22f) else Panel2, RoundedCornerShape(7.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Text(day.get(java.util.Calendar.DAY_OF_MONTH).toString(), color = if (active) Lime else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                if (active) Icon(Icons.Default.Check, null, tint = Lime, modifier = Modifier.size(11.dp))
+                            }
+                        }
+                    }
+                }
+                Text("Подсвечены дни, в которые ты сохранял тренировочные записи.", color = Muted, fontSize = 9.sp)
+            }
+        }
+        item {
+            val xp = entries.size * 10 + entries.map { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it.createdAt)) }.distinct().size * 50
+            val level = xp / 250 + 1
+            val progressXp = xp % 250
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                SectionTitle("УРОВЕНЬ СПОРТСМЕНА")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("LVL $level", color = Lime, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.width(8.dp))
+                    Text("$xp XP • ещё ${250 - progressXp} XP до следующего уровня", color = Muted, fontSize = 9.sp)
+                }
+                LinearProgressIndicator(progress = { progressXp / 250f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Lime, trackColor = Panel2)
+                Text("10 XP за каждую запись подхода, 50 XP за тренировочный день.", color = Muted, fontSize = 9.sp)
+            }
+        }
+        item {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle("ЛУЧШИЕ РАБОЧИЕ ВЕСА")
                 if (grouped.isEmpty()) Text("Добавь первые записи, чтобы увидеть статистику.", color = Muted, fontSize = 12.sp)
@@ -473,6 +511,22 @@ private fun ProfileScreen(entries: List<WorkoutEntry>, foods: List<FoodEntry>, m
             Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(food.title, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(food.meal + " • " + food.calories + " ккал • Б " + food.protein + " / Ж " + food.fat + " / У " + food.carbs, color = Muted, fontSize = 9.sp) }
                 IconButton(onClick = { onDeleteFood(food.id) }) { Icon(Icons.Default.Delete, null, tint = Accent) }
+            }
+        }
+        if (foods.isNotEmpty()) {
+            SectionTitle("БЫСТРО ПОВТОРИТЬ БЛЮДО")
+            foods.distinctBy { it.title }.take(8).forEach { savedFood ->
+                OutlinedButton(
+                    onClick = { onAddFood(savedFood.copy(id = 0, createdAt = System.currentTimeMillis())) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(11.dp)
+                ) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                        Text(savedFood.title, color = White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("${savedFood.calories} ккал • Б ${savedFood.protein} / Ж ${savedFood.fat} / У ${savedFood.carbs}", color = Muted, fontSize = 9.sp)
+                    }
+                    Icon(Icons.Default.Replay, null, tint = Accent)
+                }
             }
         }
         Divider(color = Panel2)
