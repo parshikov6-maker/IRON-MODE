@@ -469,6 +469,8 @@ private fun ProfileScreen(entries: List<WorkoutEntry>, foods: List<FoodEntry>, m
     var name by remember { mutableStateOf("") }; var cal by remember { mutableStateOf("") }; var p by remember { mutableStateOf("") }; var f by remember { mutableStateOf("") }; var carb by remember { mutableStateOf("") }
     var meal by remember { mutableStateOf("Обед") }; var w by remember { mutableStateOf("") }; var waist by remember { mutableStateOf("") }; var chest by remember { mutableStateOf("") }; var arm by remember { mutableStateOf("") }
     var foodSaved by remember { mutableStateOf(false) }; var measureSaved by remember { mutableStateOf(false) }
+    var waterMl by rememberSaveable { mutableIntStateOf(0) }
+    var steps by rememberSaveable { mutableIntStateOf(0) }
     val latest = measurements.firstOrNull()
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("ПИТАНИЕ И ТЕЛО", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black)
@@ -476,6 +478,27 @@ private fun ProfileScreen(entries: List<WorkoutEntry>, foods: List<FoodEntry>, m
             Text("СТАРТОВАЯ ЦЕЛЬ", color = Lime, fontWeight = FontWeight.Black, fontSize = 11.sp)
             Text("2 200 ккал • Б 170 г • Ж 70 г • У 220 г", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text("Ориентир на старт. Корректируй по средней динамике веса за 2–3 недели.", color = Muted, fontSize = 10.sp)
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionTitle("АКТИВНОСТЬ СЕГОДНЯ")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ВОДА", color = White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text("${waterMl} / 2500 мл", color = Lime, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                }
+                OutlinedButton(onClick = { waterMl = (waterMl + 250).coerceAtMost(5000) }) { Text("+250 мл") }
+                TextButton(onClick = { waterMl = 0 }) { Text("Сброс", color = Muted) }
+            }
+            LinearProgressIndicator(progress = { (waterMl / 2500f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = Lime, trackColor = Panel2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ШАГИ", color = White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(steps.toString(), color = Lime, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                }
+                OutlinedButton(onClick = { steps = (steps + 1000).coerceAtMost(50000) }) { Text("+1000") }
+                TextButton(onClick = { steps = 0 }) { Text("Сброс", color = Muted) }
+            }
+            Text("Счётчики ручные и сбрасываются при закрытии приложения/новом дне. Цель шагов — 8 000.", color = Muted, fontSize = 9.sp)
         }
         SectionTitle("СЕГОДНЯ • ПИТАНИЕ")
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
