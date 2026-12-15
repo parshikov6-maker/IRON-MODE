@@ -663,6 +663,7 @@ private fun ExerciseTechniqueDialog(exercise: String, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                TechniqueIllustration(exercise)
                 if (technique == null) {
                     Text("Для этого упражнения пока нет отдельной инструкции.", color = Muted)
                 } else {
@@ -678,6 +679,30 @@ private fun ExerciseTechniqueDialog(exercise: String, onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("ПОНЯТНО", color = Accent, fontWeight = FontWeight.Bold) }
         }
     )
+}
+
+
+@Composable
+private fun TechniqueIllustration(exercise: String) {
+    Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(14.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(104.dp)) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.48f
+            val stroke = 4.dp.toPx()
+            drawCircle(Lime, 10.dp.toPx(), Offset(cx, cy - 25.dp.toPx()))
+            drawLine(Lime, Offset(cx, cy - 14.dp.toPx()), Offset(cx, cy + 18.dp.toPx()), stroke)
+            drawLine(Lime, Offset(cx, cy - 5.dp.toPx()), Offset(cx - 25.dp.toPx(), cy + 4.dp.toPx()), stroke)
+            drawLine(Lime, Offset(cx, cy - 5.dp.toPx()), Offset(cx + 25.dp.toPx(), cy + 4.dp.toPx()), stroke)
+            drawLine(Lime, Offset(cx, cy + 18.dp.toPx()), Offset(cx - 17.dp.toPx(), cy + 42.dp.toPx()), stroke)
+            drawLine(Lime, Offset(cx, cy + 18.dp.toPx()), Offset(cx + 17.dp.toPx(), cy + 42.dp.toPx()), stroke)
+            if (exercise.contains("Жим") || exercise.contains("Присед") || exercise.contains("Становая") || exercise.contains("тяга")) {
+                drawLine(Accent, Offset(cx - 58.dp.toPx(), cy - 19.dp.toPx()), Offset(cx + 58.dp.toPx(), cy - 19.dp.toPx()), 5.dp.toPx())
+                drawLine(Accent, Offset(cx - 58.dp.toPx(), cy - 29.dp.toPx()), Offset(cx - 58.dp.toPx(), cy - 9.dp.toPx()), 7.dp.toPx())
+                drawLine(Accent, Offset(cx + 58.dp.toPx(), cy - 29.dp.toPx()), Offset(cx + 58.dp.toPx(), cy - 9.dp.toPx()), 7.dp.toPx())
+            }
+        }
+        Text("СХЕМА ДВИЖЕНИЯ • УПРОЩЁННАЯ ИЛЛЮСТРАЦИЯ", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
