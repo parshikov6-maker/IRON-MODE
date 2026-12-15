@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ironmode.app.data.IronDatabase
 import com.ironmode.app.data.WorkoutEntry
+import com.ironmode.app.data.FoodEntry
+import com.ironmode.app.data.BodyMeasurement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -52,14 +56,21 @@ class MainActivity : ComponentActivity() {
         val dao = IronDatabase.get(this).workoutDao()
         setContent {
             val entries by dao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+            val foodDao = IronDatabase.get(this).foodDao()
+            val measurementDao = IronDatabase.get(this).measurementDao()
+            val foods by foodDao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+            val measurements by measurementDao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
             val scope = rememberCoroutineScope()
-            IronModeApp(entries, { scope.launch { dao.insert(it) } }, { scope.launch { dao.delete(it) } })
+            IronModeApp(entries, foods, measurements,
+                { scope.launch { dao.insert(it) } }, { scope.launch { dao.delete(it) } },
+                { scope.launch { foodDao.insert(it) } }, { scope.launch { foodDao.delete(it) } },
+                { scope.launch { measurementDao.insert(it) } }, { scope.launch { measurementDao.delete(it) } })
         }
     }
 }
 
 @Composable
-private fun IronModeApp(entries: List<WorkoutEntry>, onAdd: (WorkoutEntry) -> Unit, onDelete: (Long) -> Unit) {
+private fun IronModeApp(entries: List<WorkoutEntry>, foods: List<FoodEntry>, measurements: List<BodyMeasurement>, onAdd: (WorkoutEntry) -> Unit, onDelete: (Long) -> Unit, onAddFood: (FoodEntry) -> Unit, onDeleteFood: (Long) -> Unit, onAddMeasurement: (BodyMeasurement) -> Unit, onDeleteMeasurement: (Long) -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel, onBackground = White, onSurface = White)) {
@@ -88,7 +99,7 @@ private fun IronModeApp(entries: List<WorkoutEntry>, onAdd: (WorkoutEntry) -> Un
                 1 -> TrainScreen(Modifier.padding(padding), entries, onAdd)
                 2 -> PlanScreen(Modifier.padding(padding)) { selected = 1 }
                 3 -> ProgressScreen(entries, Modifier.padding(padding))
-                else -> ProfileScreen(entries, Modifier.padding(padding)) {
+                else -> ProfileScreen(entries, foods, measurements, Modifier.padding(padding), onAddFood, onDeleteFood, onAddMeasurement, onDeleteMeasurement) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/")))
                 }
             }
@@ -239,23 +250,39 @@ private fun TrainScreen(modifier: Modifier, entries: List<WorkoutEntry>, onAdd: 
 
 @Composable
 private fun PlanScreen(modifier: Modifier, onStart: () -> Unit) {
+    var week by remember { mutableIntStateOf(1) }
+    val phase = when (week) { in 1..4 -> "АДАПТАЦИЯ И ТЕХНИКА"; in 5..8 -> "НАКОПЛЕНИЕ ОБЪЁМА"; in 9..12 -> "РОСТ ИНТЕНСИВНОСТИ"; else -> "ЗАКРЕПЛЕНИЕ РЕЗУЛЬТАТА" }
+    val focus = when (week) {
+        4, 8, 12, 16 -> "Разгрузочная неделя: снизь объём на 30–40%, оставь 3–4 повтора в запасе."
+        in 1..4 -> "Работай с запасом 2–3 повтора. Освой технику и подбери комфортные веса."
+        in 5..8 -> "Добавляй повторы. Достиг верхней границы во всех подходах — прибавь небольшой вес."
+        in 9..12 -> "Работай с запасом 1–2 повтора. Не форсируй прибавку любой ценой."
+        else -> "Закрепляй веса. В последнюю неделю оцени прогресс без отказных максимумов."
+    }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Text("ПЛАН • 16 НЕДЕЛЬ", color = White, fontSize = 26.sp, fontWeight = FontWeight.Black); Text("2 тренировки в неделю • системная прогрессия", color = Muted, fontSize = 12.sp) }
         item {
-            Text("ПЛАН", color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-            Text("Две тренировки в неделю • всё тело", color = Muted, fontSize = 12.sp)
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("НЕДЕЛЯ " + week + " ИЗ 16", color = Lime, fontWeight = FontWeight.Black, fontSize = 18.sp); Text(phase, color = Muted, fontSize = 9.sp) }
+                    Text((week * 100 / 16).toString() + "%", color = Accent, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                }
+                LinearProgressIndicator(progress = { week / 16f }, modifier = Modifier.fillMaxWidth().height(7.dp), color = Accent, trackColor = Panel2)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { (1..16).forEach { w -> FilterChip(selected = week == w, onClick = { week = w }, label = { Text(w.toString(), fontSize = 8.sp) }, modifier = Modifier.weight(1f)) } }
+                Text(focus, color = White, fontSize = 12.sp, lineHeight = 18.sp)
+            }
         }
-        item { PlanDay("A", "СИЛА", "Понедельник / Вторник", listOf("Приседания — 3 × 6–8", "Жим лёжа — 3 × 6–8", "Тяга горизонтального блока — 3 × 8–10", "Румынская тяга — 3 × 8–10", "Махи гантелями — 2 × 12–15", "Планка — 3 подхода")) { onStart() } }
-        item { PlanDay("B", "ОБЪЁМ", "Четверг / Пятница", listOf("Становая тяга — 3 × 5", "Жим гантелей на наклонной — 3 × 8–10", "Тяга верхнего блока — 3 × 8–12", "Жим ногами — 3 × 10–12", "Подъём на бицепс — 2 × 10–12", "Разгибание на трицепс — 2 × 10–12")) { onStart() } }
+        item { PlanDay("A", "СИЛА", "Тренировка A", listOf("Приседания — 3 × 6–8", "Жим лёжа — 3 × 6–8", "Тяга горизонтального блока — 3 × 8–10", "Румынская тяга — 3 × 8–10", "Махи гантелями — 2 × 12–15", "Планка — 3 подхода")) { onStart() } }
+        item { PlanDay("B", "ОБЪЁМ", "Тренировка B", listOf("Становая тяга — 3 × 5", "Жим гантелей на наклонной — 3 × 8–10", "Тяга верхнего блока — 3 × 8–12", "Жим ногами — 3 × 10–12", "Подъём на бицепс — 2 × 10–12", "Разгибание на трицепс — 2 × 10–12")) { onStart() } }
         item {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ПРАВИЛО ПРОГРЕССИИ", color = Lime, fontWeight = FontWeight.Black, fontSize = 11.sp, letterSpacing = 1.sp)
-                Text("Когда выполняешь верхнюю границу повторов во всех подходах с чистой техникой — добавь 2–2,5 кг в базовых упражнениях или 1–2 кг в изоляции. Если техника ломается, вес не повышай.", color = White, fontSize = 12.sp, lineHeight = 18.sp)
-                Text("Оставляй 1–3 повтора в запасе. Каждую 5-ю неделю снижай объём примерно на треть.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                Text("ПРАВИЛО ПРОГРЕССИИ", color = Lime, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                Text("Выполнил верхнюю границу повторов во всех подходах с чистой техникой — добавь 2–2,5 кг в базе или 1–2 кг в изоляции. Не повышай вес, если ломается техника.", color = White, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Оставляй 1–3 повтора в запасе. Недели 4, 8, 12 и 16 — разгрузочные.", color = Muted, fontSize = 11.sp)
             }
         }
     }
 }
-
 @Composable
 private fun PlanDay(day: String, title: String, schedule: String, exercises: List<String>, onStart: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -331,33 +358,99 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
 }
 
 @Composable
-private fun ProfileScreen(entries: List<WorkoutEntry>, modifier: Modifier, onAsk: () -> Unit) {
+private fun ProfileScreen(entries: List<WorkoutEntry>, foods: List<FoodEntry>, measurements: List<BodyMeasurement>, modifier: Modifier,
+    onAddFood: (FoodEntry) -> Unit, onDeleteFood: (Long) -> Unit, onAddMeasurement: (BodyMeasurement) -> Unit, onDeleteMeasurement: (Long) -> Unit, onAsk: () -> Unit) {
     val volume = entries.sumOf { it.weight * it.reps * it.sets }.toInt()
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("ПРОФИЛЬ", color = White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF342127), Panel)), RoundedCornerShape(20.dp)).padding(17.dp)) {
-            Text("ТВОЯ ЦЕЛЬ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("СИЛЬНЕЕ. СУШЕ. ВЫНОСЛИВЕЕ.", color = White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-            Text("Сохраняй мышцы, постепенно снижай жировую массу и фиксируй силовые показатели.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+    val today = java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+    val todayFoods = foods.filter { java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it.createdAt)) == today }
+    val kcal = todayFoods.sumOf { it.calories }; val protein = todayFoods.sumOf { it.protein }; val fat = todayFoods.sumOf { it.fat }; val carbs = todayFoods.sumOf { it.carbs }
+    var name by remember { mutableStateOf("") }; var cal by remember { mutableStateOf("") }; var p by remember { mutableStateOf("") }; var f by remember { mutableStateOf("") }; var carb by remember { mutableStateOf("") }
+    var meal by remember { mutableStateOf("Обед") }; var w by remember { mutableStateOf("") }; var waist by remember { mutableStateOf("") }; var chest by remember { mutableStateOf("") }; var arm by remember { mutableStateOf("") }
+    var foodSaved by remember { mutableStateOf(false) }; var measureSaved by remember { mutableStateOf(false) }
+    val latest = measurements.firstOrNull()
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ПИТАНИЕ И ТЕЛО", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF342127), Panel)), RoundedCornerShape(18.dp)).padding(15.dp)) {
+            Text("СТАРТОВАЯ ЦЕЛЬ", color = Lime, fontWeight = FontWeight.Black, fontSize = 11.sp)
+            Text("2 200 ккал • Б 170 г • Ж 70 г • У 220 г", color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Ориентир на старт. Корректируй по средней динамике веса за 2–3 недели.", color = Muted, fontSize = 10.sp)
         }
-        Text("ПИТАНИЕ • ОРИЕНТИР НА ДЕНЬ", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MacroCard("КАЛОРИИ", "1 850", "ккал", Modifier.weight(1f))
-            MacroCard("БЕЛОК", "170", "г", Modifier.weight(1f))
-            MacroCard("ЖИРЫ", "65", "г", Modifier.weight(1f))
-            MacroCard("УГЛЕВОДЫ", "160", "г", Modifier.weight(1f))
+        SectionTitle("СЕГОДНЯ • ПИТАНИЕ")
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            MacroCard("ККАЛ", kcal.toString() + "/2200", "", Modifier.weight(1f))
+            MacroCard("БЕЛОК", protein.toInt().toString() + "/170", "г", Modifier.weight(1f))
+            MacroCard("ЖИРЫ", fat.toInt().toString() + "/70", "г", Modifier.weight(1f))
+            MacroCard("УГЛЕВ.", carbs.toInt().toString() + "/220", "г", Modifier.weight(1f))
         }
-        Text("Это стартовый ориентир. Корректируй калорийность по средней динамике веса за 2–3 недели.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-        StatCard("ОБЩИЙ ТРЕНИРОВОЧНЫЙ ОБЪЁМ", "$volume кг", Modifier.fillMaxWidth(), Icons.Default.Insights)
-        Button(onAsk, Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent), shape = RoundedCornerShape(15.dp)) {
-            Icon(Icons.Default.Chat, null); Spacer(Modifier.width(9.dp)); Text("СПРОСИТЬ CHATGPT", fontWeight = FontWeight.Black)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("ДОБАВИТЬ ЕДУ", color = White, fontWeight = FontWeight.Bold)
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Продукт / блюдо") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NumberField("ККАЛ", cal, { cal = it }, Modifier.weight(1f), KeyboardType.Number)
+                NumberField("БЕЛКИ, Г", p, { p = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NumberField("ЖИРЫ, Г", f, { f = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                NumberField("УГЛЕВОДЫ, Г", carb, { carb = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { listOf("Завтрак", "Обед", "Ужин", "Перекус").forEach { item -> FilterChip(selected = meal == item, onClick = { meal = item }, label = { Text(item, fontSize = 8.sp) }) } }
+            Button(onClick = {
+                val calories = cal.toIntOrNull(); val proteinValue = p.replace(',', '.').toDoubleOrNull(); val fatValue = f.replace(',', '.').toDoubleOrNull(); val carbsValue = carb.replace(',', '.').toDoubleOrNull()
+                if (name.isNotBlank() && calories != null && calories >= 0 && proteinValue != null && proteinValue >= 0 && fatValue != null && fatValue >= 0 && carbsValue != null && carbsValue >= 0) {
+                    onAddFood(FoodEntry(title = name.trim(), calories = calories, protein = proteinValue, fat = fatValue, carbs = carbsValue, meal = meal))
+                    name = ""; cal = ""; p = ""; f = ""; carb = ""; foodSaved = true
+                } else foodSaved = false
+            }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Icon(Icons.Default.Add, null); Text(" ДОБАВИТЬ В ДНЕВНИК") }
+            if (foodSaved) Text("Запись добавлена ✓", color = Green, fontSize = 11.sp)
         }
-        Text("Откроется ChatGPT. Никакого платного API и отдельной ИИ-подписки внутри приложения.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-        Spacer(Modifier.weight(1f))
-        Text("IRON MODE  •  OFFLINE FIRST  •  V1.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.2.sp)
+        SectionTitle("СЪЕДЕНО СЕГОДНЯ")
+        if (todayFoods.isEmpty()) EmptyCard("Пока нет записей. Добавь первый продукт.")
+        todayFoods.forEach { food ->
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(food.title, color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold); Text(food.meal + " • " + food.calories + " ккал • Б " + food.protein + " / Ж " + food.fat + " / У " + food.carbs, color = Muted, fontSize = 9.sp) }
+                IconButton(onClick = { onDeleteFood(food.id) }) { Icon(Icons.Default.Delete, null, tint = Accent) }
+            }
+        }
+        Divider(color = Panel2)
+        SectionTitle("ЗАМЕРЫ ТЕЛА")
+        if (latest != null) {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Text("ПОСЛЕДНИЙ ЗАМЕР", color = Muted, fontSize = 9.sp)
+                Text(latest.weight.toString() + " кг • талия " + latest.waist + " см", color = Lime, fontWeight = FontWeight.Bold)
+                Text("Грудь " + latest.chest + " см • рука " + latest.arm + " см", color = White, fontSize = 11.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("НОВЫЙ ЗАМЕР", color = White, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NumberField("ВЕС, КГ *", w, { w = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                NumberField("ТАЛИЯ, СМ", waist, { waist = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NumberField("ГРУДЬ, СМ", chest, { chest = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                NumberField("РУКА, СМ", arm, { arm = it }, Modifier.weight(1f), KeyboardType.Decimal)
+            }
+            Button(onClick = {
+                val weight = w.replace(',', '.').toDoubleOrNull(); val waistValue = waist.replace(',', '.').toDoubleOrNull() ?: 0.0
+                val chestValue = chest.replace(',', '.').toDoubleOrNull() ?: 0.0; val armValue = arm.replace(',', '.').toDoubleOrNull() ?: 0.0
+                if (weight != null && weight in 35.0..300.0 && waistValue >= 0 && chestValue >= 0 && armValue >= 0) {
+                    onAddMeasurement(BodyMeasurement(weight = weight, waist = waistValue, chest = chestValue, arm = armValue))
+                    w = ""; waist = ""; chest = ""; arm = ""; measureSaved = true
+                } else measureSaved = false
+            }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Icon(Icons.Default.Add, null); Text(" СОХРАНИТЬ ЗАМЕР") }
+            if (measureSaved) Text("Замер сохранён ✓", color = Green, fontSize = 11.sp)
+        }
+        measurements.take(8).forEach { m ->
+            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(m.weight.toString() + " кг • талия " + m.waist + " см", color = White, fontSize = 11.sp); Text(SimpleDateFormat("dd.MM.yy", Locale.getDefault()).format(Date(m.createdAt)), color = Muted, fontSize = 9.sp) }
+                IconButton(onClick = { onDeleteMeasurement(m.id) }) { Icon(Icons.Default.Delete, null, tint = Accent) }
+            }
+        }
+        StatCard("ОБЩИЙ ТРЕНИРОВОЧНЫЙ ОБЪЁМ", volume.toString() + " кг", Modifier.fillMaxWidth(), Icons.Default.Insights)
+        Button(onAsk, Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Icon(Icons.Default.Chat, null); Text(" СПРОСИТЬ CHATGPT", fontWeight = FontWeight.Black) }
+        Text("Данные хранятся на телефоне. Дневник работает офлайн, ChatGPT открывается отдельно.", color = Muted, fontSize = 10.sp)
     }
 }
-
 @Composable
 private fun NumberField(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier, type: KeyboardType) {
     Column(modifier) {
