@@ -42,24 +42,19 @@ jobs:
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.ironmode.app/.MainActivity
             sleep 6
-            adb shell screencap -p /sdcard/iron-home.png
-            adb pull /sdcard/iron-home.png screenshots/home.png
+            adb exec-out screencap -p > screenshots/home.png
             adb shell input tap 324 2290
             sleep 2
-            adb shell screencap -p /sdcard/iron-train.png
-            adb pull /sdcard/iron-train.png screenshots/training.png
+            adb exec-out screencap -p > screenshots/training.png
             adb shell input tap 540 2290
             sleep 2
-            adb shell screencap -p /sdcard/iron-plan.png
-            adb pull /sdcard/iron-plan.png screenshots/plan.png
+            adb exec-out screencap -p > screenshots/plan.png
             adb shell input tap 756 2290
             sleep 2
-            adb shell screencap -p /sdcard/iron-progress.png
-            adb pull /sdcard/iron-progress.png screenshots/progress.png
+            adb exec-out screencap -p > screenshots/progress.png
             adb shell input tap 972 2290
             sleep 2
-            adb shell screencap -p /sdcard/iron-profile.png
-            adb pull /sdcard/iron-profile.png screenshots/profile.png
+            adb exec-out screencap -p > screenshots/profile.png
       - name: Upload UI screenshots
         uses: actions/upload-artifact@v4
         with:
