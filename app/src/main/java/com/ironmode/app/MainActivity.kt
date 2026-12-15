@@ -219,11 +219,25 @@ private fun TrainScreen(modifier: Modifier, entries: List<WorkoutEntry>, onAdd: 
                     val s = sets.toIntOrNull()
                     if (w != null && w >= 0 && r != null && r > 0 && s != null && s > 0) {
                         onAdd(WorkoutEntry(exercise = exercise, weight = w, reps = r, sets = s)); saved = true
+                        restSeconds = 90
+                        timerRunning = true
                     } else saved = false
                 }, Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent), shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("СОХРАНИТЬ РЕЗУЛЬТАТ", fontWeight = FontWeight.Black)
                 }
-                if (saved) Text("Сохранено в журнал ✓", color = Green, fontSize = 12.sp)
+                if (saved) Text("Сохранено в журнал ✓ • таймер запущен", color = Green, fontSize = 12.sp)
+                val previousBest = entries.filter { it.exercise == exercise }.maxOfOrNull { it.weight }
+                val suggested = if (previousBest != null && previousBest >= 0) previousBest + if (exercise.contains("жим") || exercise.contains("Присед") || exercise.contains("тяга")) 2.5 else 1.0 else null
+                if (suggested != null) Text("СЛЕДУЮЩАЯ ЦЕЛЬ: ${suggested} кг — прибавляй только при чистой технике и запасе повторов.", color = Lime, fontSize = 10.sp, lineHeight = 15.sp)
+                val targetWeight = weight.replace(',', '.').toDoubleOrNull() ?: 0.0
+                Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(12.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("РАЗМИНОЧНЫЕ ПОДХОДЫ", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    listOf(0.40, 0.60, 0.80).forEachIndexed { index, ratio ->
+                        Text("${index + 1}. ${(targetWeight * ratio / 2.5).toInt() * 2.5} кг × ${listOf(8, 5, 3)[index]} повторений", color = White, fontSize = 11.sp)
+                    }
+                    Text("Разминка ориентировочная: начинай легче, если это первый подход или чувствуешь усталость.", color = Muted, fontSize = 9.sp)
+                }
+                PlateCalculator(targetWeight)
             }
         }
         item {
@@ -361,7 +375,49 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
                 }
             }
         }
-        item { Text("Графики будут становиться информативнее по мере накопления истории.", color = Muted, fontSize = 10.sp) }
+        item {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionTitle("ДИНАМИКА ТРЕНИРОВОЧНОГО ОБЪЁМА")
+                VolumeTrendChart(entries)
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionTitle("РЕКОРДЫ ПО УПРАЖНЕНИЯМ")
+                entries.groupBy { it.exercise }.forEach { (name, rows) ->
+                    val record = rows.maxByOrNull { it.weight * (1.0 + it.reps / 30.0) }!!
+                    val estimated = record.weight * (1.0 + record.reps / 30.0)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Лучший подход: ${record.weight} кг × ${record.reps}", color = Muted, fontSize = 9.sp)
+                        }
+                        Text("≈ ${estimated.toInt()} кг 1ПМ", color = Lime, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    }
+                    Divider(color = Panel2)
+                }
+                if (entries.isEmpty()) Text("Запиши упражнения, чтобы открыть личные рекорды.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        item {
+            val workoutDays = entries.map { SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(it.createdAt)) }.distinct().size
+            val achievements = listOf(
+                "ПЕРВЫЙ ШАГ" to (entries.isNotEmpty()),
+                "10 ЗАПИСЕЙ" to (entries.size >= 10),
+                "5 ТРЕНИРОВОК" to (workoutDays >= 5),
+                "ОБЪЁМ 5 000 КГ" to (volume >= 5000)
+            )
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("ДОСТИЖЕНИЯ")
+                achievements.forEach { (title, unlocked) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (unlocked) Icons.Default.EmojiEvents else Icons.Default.Lock, null, tint = if (unlocked) Lime else Muted)
+                        Text(title, Modifier.weight(1f).padding(start = 9.dp), color = if (unlocked) White else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (unlocked) "ОТКРЫТО" else "ЗАКРЫТО", color = if (unlocked) Lime else Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -629,6 +685,55 @@ private fun TechniqueSection(title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = .7.sp)
         Text(body, color = White, fontSize = 12.sp, lineHeight = 18.sp)
+    }
+}
+
+
+@Composable
+private fun PlateCalculator(totalWeight: Double) {
+    val bar = 20.0
+    val eachSide = ((totalWeight - bar).coerceAtLeast(0.0) / 2.0)
+    val plates = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+    var remainder = eachSide
+    val result = plates.map { plate ->
+        val count = (remainder / plate).toInt()
+        remainder -= count * plate
+        plate to count
+    }.filter { it.second > 0 }
+    Column(Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(12.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text("КАЛЬКУЛЯТОР БЛИНОВ • ГРИФ 20 КГ", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        if (totalWeight < bar) Text("Вес меньше стандартного грифа 20 кг — проверь введённое значение.", color = Muted, fontSize = 10.sp)
+        else if (remainder > 0.001) Text("На сторону: ${eachSide} кг. Нужны микроблины для точной сборки.", color = Muted, fontSize = 10.sp)
+        else if (result.isEmpty()) Text("Только гриф 20 кг.", color = White, fontSize = 11.sp)
+        else result.forEach { (plate, count) -> Text("$count × ${plate} кг на каждую сторону", color = White, fontSize = 11.sp) }
+        Text("Учитывай фактический вес грифа в своём зале.", color = Muted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun VolumeTrendChart(entries: List<WorkoutEntry>) {
+    val days = entries.groupBy { SimpleDateFormat("dd.MM", Locale.getDefault()).format(Date(it.createdAt)) }
+        .entries.take(7).map { it.key to it.value.sumOf { row -> row.weight * row.reps * row.sets } }
+    if (days.isEmpty()) {
+        Text("График появится после первых тренировок.", color = Muted, fontSize = 11.sp)
+        return
+    }
+    val max = days.maxOf { it.second }.coerceAtLeast(1.0)
+    Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+        val step = size.width / (days.size + 1)
+        val points = days.mapIndexed { index, item ->
+            Offset(step * (index + 1), size.height - (item.second / max).toFloat() * (size.height - 18.dp.toPx()))
+        }
+        points.zipWithNext().forEach { (a, b) -> drawLine(Accent, a, b, strokeWidth = 4.dp.toPx()) }
+        points.forEach { point -> drawCircle(Lime, radius = 5.dp.toPx(), center = point) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        days.forEach { (date, value) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(date, color = Muted, fontSize = 8.sp)
+                Text(value.toInt().toString(), color = White, fontSize = 8.sp)
+            }
+        }
     }
 }
 
