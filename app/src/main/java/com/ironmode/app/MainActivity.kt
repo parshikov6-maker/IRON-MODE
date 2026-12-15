@@ -144,7 +144,7 @@ private fun HomeScreen(entries: List<WorkoutEntry>, modifier: Modifier, onGoTrai
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 StatCard("ТРЕНИРОВОК", workouts.toString(), Modifier.weight(1f), Icons.Default.FitnessCenter)
                 StatCard("ЗАПИСЕЙ", entries.size.toString(), Modifier.weight(1f), Icons.Default.ReceiptLong)
-                StatCard("ОБЪЁМ", "\${totalVolume.toInt()} кг", Modifier.weight(1f), Icons.Default.MonitorWeight)
+                StatCard("ОБЪЁМ", "${totalVolume.toInt()} кг", Modifier.weight(1f), Icons.Default.MonitorWeight)
             }
         }
         item { SectionTitle("ПОСЛЕДНИЙ РЕЗУЛЬТАТ") }
@@ -206,7 +206,7 @@ private fun TrainScreen(modifier: Modifier, entries: List<WorkoutEntry>, onAdd: 
                 if (showTechnique) ExerciseTechniqueDialog(exercise) { showTechnique = false }
                 val previous = entries.firstOrNull { it.exercise == exercise }
                 if (previous != null) {
-                    Text("ПРОШЛЫЙ РЕЗУЛЬТАТ: \${previous.weight} кг × \${previous.reps} × \${previous.sets}", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("ПРОШЛЫЙ РЕЗУЛЬТАТ: ${previous.weight} кг × ${previous.reps} × ${previous.sets}", color = Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("ВЕС, КГ", weight, { weight = it }, Modifier.weight(1f), KeyboardType.Decimal)
@@ -238,7 +238,7 @@ private fun TrainScreen(modifier: Modifier, entries: List<WorkoutEntry>, onAdd: 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(60, 90, 120, 180).forEach { sec ->
                         FilterChip(selected = restSeconds == sec && !timerRunning, onClick = { timerRunning = false; restSeconds = sec },
-                            label = { Text("\${sec / 60} мин") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent.copy(alpha = .22f), selectedLabelColor = White))
+                            label = { Text("${sec / 60} мин") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent.copy(alpha = .22f), selectedLabelColor = White))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,6 +288,7 @@ private fun PlanScreen(modifier: Modifier, onStart: () -> Unit) {
                 Text("Оставляй 1–3 повтора в запасе. Недели 4, 8, 12 и 16 — разгрузочные.", color = Muted, fontSize = 11.sp)
             }
         }
+        item { TechniqueLibrarySection() }
     }
 }
 @Composable
@@ -327,7 +328,7 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                StatCard("ОБЩИЙ ОБЪЁМ", "\${volume.toInt()} кг", Modifier.weight(1f), Icons.Default.MonitorWeight)
+                StatCard("ОБЩИЙ ОБЪЁМ", "${volume.toInt()} кг", Modifier.weight(1f), Icons.Default.MonitorWeight)
                 StatCard("УПРАЖНЕНИЙ", grouped.size.toString(), Modifier.weight(1f), Icons.Default.FitnessCenter)
             }
         }
@@ -341,7 +342,7 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row {
                             Text(name, Modifier.weight(1f), color = White, fontSize = 11.sp)
-                            Text("\${maxWeight} кг", color = Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("${maxWeight} кг", color = Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.fillMaxWidth().height(7.dp).background(Panel2, CircleShape)) {
                             Box(Modifier.fillMaxWidth((maxWeight / maxAll).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Accent, CircleShape))
@@ -356,7 +357,7 @@ private fun ProgressScreen(entries: List<WorkoutEntry>, modifier: Modifier) {
                 if (best == null) Text("Пока нет данных", color = Muted)
                 else {
                     Text(best.key, color = Muted, fontSize = 12.sp)
-                    Text("\${best.value} кг", color = Lime, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                    Text("${best.value} кг", color = Lime, fontSize = 32.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -555,6 +556,41 @@ private val exerciseTechniques = mapOf(
 )
 
 @Composable
+private fun TechniqueLibrarySection() {
+    var expandedExercise by remember { mutableStateOf("Жим лёжа") }
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Text("БИБЛИОТЕКА ТЕХНИКИ", color = Lime, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = .8.sp)
+        Text("Все 15 упражнений собраны здесь. Нажми на название, чтобы открыть подробную инструкцию.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        exerciseTechniques.forEach { (name, technique) ->
+            Column(
+                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(13.dp)).padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(name, Modifier.weight(1f), color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { expandedExercise = if (expandedExercise == name) "" else name }) {
+                        Text(if (expandedExercise == name) "СВЕРНУТЬ" else "ОТКРЫТЬ", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+                if (expandedExercise == name) {
+                    TechniqueSection("1. ИСХОДНОЕ ПОЛОЖЕНИЕ", technique.setup)
+                    TechniqueSection("2. ВЫПОЛНЕНИЕ", technique.movement)
+                    TechniqueSection("3. ДЫХАНИЕ", technique.breathing)
+                    TechniqueSection("4. ЧАСТЫЕ ОШИБКИ", technique.mistakes)
+                }
+            }
+        }
+        Text("Работай без боли, начинай с умеренного веса и не жертвуй контролем ради килограммов.", color = Lime, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
 private fun ExerciseTechniqueDialog(exercise: String, onDismiss: () -> Unit) {
     val technique = exerciseTechniques[exercise]
     AlertDialog(
@@ -633,7 +669,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 @Composable private fun EntryCard(entry: WorkoutEntry) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(entry.exercise, color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Text("\${entry.weight} кг  ×  \${entry.reps} повторов  ×  \${entry.sets} подхода(ов)", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("${entry.weight} кг  ×  ${entry.reps} повторов  ×  ${entry.sets} подхода(ов)", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Text(SimpleDateFormat("dd.MM.yyyy  HH:mm", Locale.getDefault()).format(Date(entry.createdAt)), color = Muted, fontSize = 9.sp)
     }
 }
